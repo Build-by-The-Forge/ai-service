@@ -24,7 +24,9 @@ from redis.asyncio import Redis
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from sqlalchemy.sql import Insert, Select, TextClause
+from sqlalchemy.sql.dml import Insert
+from sqlalchemy.sql.elements import TextClause
+from sqlalchemy.sql.selectable import Select
 
 from app.core import idempotency
 from app.core.idempotency import (
