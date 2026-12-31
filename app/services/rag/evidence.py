@@ -97,10 +97,6 @@ class Evidence:
         into an answer the student reads (M3-F)."""
         return "\n\n".join(f"[{p.number}] ({_pages(p)}) {p.text}" for p in self.passages)
 
-    def context(self) -> list[dict]:
-        """The passages as the API's context items (each has `text`)."""
-        return [{"text": p.text, **p.citation()} for p in self.passages]
-
 
 @dataclass(frozen=True)
 class GroundedAnswer:
