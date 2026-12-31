@@ -13,3 +13,8 @@
 # image references BackgroundAugmenter, and imgaug.multicore is not even
 # imported during real OCR.
 PYSEC-2026-356 imgaug
+
+# CVE-2026-137940: integer division or modulo in PIL.ImageMath can crash
+# the process. No fixed release exists. Nothing here calls ImageMath with
+# either operator.
+CVE-2026-137940 pillow
