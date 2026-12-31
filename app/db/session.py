@@ -23,6 +23,9 @@ def _build_engine():
             pool_size=10,
             max_overflow=20,
             pool_pre_ping=True,
+            # A failed statement's message would otherwise carry its values,
+            # and a retrieval query's values are the student's question.
+            hide_parameters=True,
         )
         AsyncSessionLocal = async_sessionmaker(
             bind=engine,

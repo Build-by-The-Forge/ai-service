@@ -12,6 +12,7 @@ import httpx
 import pytest
 
 import app.api.v1.system as system
+import app.db.session as db_session
 from app.core.callbacks.dispatcher import HTTPCallbackDispatcher
 from app.core.callbacks.events import CallbackEvent, CallbackEventType
 from app.core.config import settings
@@ -151,3 +152,14 @@ async def test_a_failed_readiness_check_is_logged_without_its_text(caplog, monke
         await system.readiness()
 
     assert_logged_without_text(caplog)
+
+
+@pytest.mark.asyncio
+async def test_a_database_error_cannot_carry_the_values_of_its_statement():
+    """Where no handler catches it, the server logs the error's message, and
+    SQLAlchemy puts a statement's values in that message unless told not to."""
+    await db_session.reset_engine()
+    try:
+        assert db_session.get_engine().sync_engine.hide_parameters is True
+    finally:
+        await db_session.reset_engine()
