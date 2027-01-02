@@ -20,6 +20,7 @@ async def explain(
     result = await orchestrator.explain(
         body.subject,
         frozenset(body.denied_assets),
+        allowed=body.allow_list,
         invocation=invocation_context(call, "explain"),
     )
 

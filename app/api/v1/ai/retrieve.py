@@ -20,7 +20,9 @@ async def retrieve(
     retriever: TenantAwareRetrievalService = Depends(get_tenant_aware_retriever),
 ):
     # Scoped to the verified tenant only (the request scope).
-    found = await retriever.retrieve(body.query, frozenset(body.denied_assets))
+    found = await retriever.retrieve(
+        body.query, frozenset(body.denied_assets), allowed=body.allow_list
+    )
 
     # Validated from the plain items, as the other routes' data is.
     payload = RetrieveResponse.model_validate(

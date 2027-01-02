@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.core.rag.contracts import AllowList
 from app.core.service_signature_v1 import RESPONSE_NONCE_PATTERN
 from app.schemas.ingest import ASSET_ID_PATTERN
 from app.schemas.tree import TreeNode
@@ -23,8 +24,13 @@ MAX_MEMORY_OBSERVATIONS = 200
 # The backend refuses a tenant's retrieving calls when its list passes the
 # configured size, starting at 1,000 (M3-D), so a longer list never arrives.
 MAX_DENIED_ASSETS = 1000
+# The most versions one request may allow (M4), the backend's MAX_ALLOWED. It
+# refuses a longer list rather than cut it short, so a longer one never arrives.
+MAX_ALLOWED = 5000
 # A tutor turn sees at most this many of the student's earlier questions (M3-F T1).
 MAX_EARLIER_QUESTIONS = 3
+# The largest run or attempt the index's columns hold.
+MAX_INDEX_NUMBER = 2**31 - 1
 
 
 class SignedAIRequest(BaseModel):
@@ -32,6 +38,14 @@ class SignedAIRequest(BaseModel):
 
 
 DeniedAssetId = Annotated[str, Field(pattern=ASSET_ID_PATTERN)]
+
+
+class AllowedVersion(SignedAIRequest):
+    """One document version the backend lets this request use."""
+
+    asset_id: str = Field(pattern=ASSET_ID_PATTERN)
+    run_number: int = Field(ge=1, le=MAX_INDEX_NUMBER)
+    attempt: int = Field(ge=1, le=MAX_INDEX_NUMBER)
 
 
 class RetrievingRequest(SignedAIRequest):
@@ -42,12 +56,23 @@ class RetrievingRequest(SignedAIRequest):
     whatever their stored scope. Absence never means none, so the field
     is required and an empty list must be sent explicitly.
 
+    ``allowed`` (M4) narrows retrieval to exactly these versions, and with it
+    a personal document can be returned; an empty list returns nothing. It is
+    optional until the backend sends it on every call.
+
     ``response_nonce`` is the single-use nonce the backend issued for this
     request. The response signature covers it, and the backend accepts one
     response per nonce, once."""
 
     denied_assets: list[DeniedAssetId] = Field(..., max_length=MAX_DENIED_ASSETS)
     response_nonce: str = Field(..., pattern=RESPONSE_NONCE_PATTERN)
+    allowed: list[AllowedVersion] | None = Field(default=None, max_length=MAX_ALLOWED)
+
+    @property
+    def allow_list(self) -> AllowList:
+        if self.allowed is None:
+            return None
+        return frozenset((v.asset_id, v.run_number, v.attempt) for v in self.allowed)
 
 
 class ChatRequest(RetrievingRequest):

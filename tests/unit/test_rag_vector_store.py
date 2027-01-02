@@ -44,7 +44,10 @@ async def test_in_memory_vector_store_dense_retrieval_and_tenant_isolation():
     # Search for school_1 only
     query_vec = await embedder.embed_text("memory management paging")
     filter_t1 = RetrievalFilter(
-        tenant_id="school_1", course_code="CSC301", denied_assets=frozenset()
+        tenant_id="school_1",
+        course_code="CSC301",
+        denied_assets=frozenset(),
+        allowed=None,
     )
     results = await store.query_dense(query_vec, filter=filter_t1, top_k=5)
 

@@ -20,9 +20,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from app.core.rag.contracts import RetrievalFilter, RetrievalPolicy
+from app.core.rag.contracts import AllowList, RetrievalFilter, RetrievalPolicy
 from app.services.rag.recorder import (
     RetrievalRecorder,
+    require_allowed,
     SourceUsed,
     UnrecordedPassageError,
     source_of,
@@ -117,15 +118,17 @@ async def gather(
     query: str,
     tenant_id: str,
     denied_assets: frozenset[str],
+    allowed: AllowList = None,
     engine: HybridRetrievalEngine | None = None,
 ) -> Evidence:
     """The tenant's top passages for a query, in full and numbered, with
     the backend's denied documents excluded."""
     engine = engine or get_retrieval_engine()
     recorder = RetrievalRecorder()
+    scope = RetrievalFilter(tenant_id=tenant_id, denied_assets=denied_assets, allowed=allowed)
     context = await engine.retrieve(
         query,
-        filter=RetrievalFilter(tenant_id=tenant_id, denied_assets=denied_assets),
+        filter=scope,
         policy=RetrievalPolicy(top_k=PASSAGES),
         recorder=recorder,
     )
@@ -148,7 +151,9 @@ async def gather(
                 attempt=source.attempt,
             )
         )
-    return Evidence(query=query, passages=tuple(passages), sources_used=recorder.sources_used())
+    sources = recorder.sources_used()
+    require_allowed(sources, scope)
+    return Evidence(query=query, passages=tuple(passages), sources_used=sources)
 
 
 def check_grounded(answer: str, evidence: Evidence) -> GroundedAnswer:

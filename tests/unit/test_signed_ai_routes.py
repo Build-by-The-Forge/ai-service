@@ -497,6 +497,87 @@ async def test_a_denied_document_is_excluded_on_every_path(app, in_memory_retrie
         assert "osmosis moves water" not in json.dumps(data), path
 
 
+# --- M4: the allow-list on every retrieving call -----------------------------------------
+
+LISTED = {"asset_id": f"notes-{TENANT_A}", "run_number": 1, "attempt": 1}
+PATHS = {
+    "/v1/ai/chat": ({"message": "What is osmosis?"}, "ai.use"),
+    "/v1/ai/tutor/turn": ({"message": "What is osmosis?"}, "ai.use"),
+    "/v1/ai/explain": ({"subject": "osmosis"}, "ai.use"),
+    "/v1/ai/generate-questions": ({"topic": "osmosis", "count": 2}, "ai.questions.generate"),
+    "/v1/ai/retrieve": ({"query": "osmosis"}, "ai.use"),
+}
+
+
+@pytest.mark.parametrize("path", list(PATHS))
+@pytest.mark.parametrize(
+    "allowed,used",
+    [
+        ([LISTED], [LISTED]),
+        ([], []),
+        ([{**LISTED, "run_number": 2}], []),
+        ([{**LISTED, "attempt": 2}], []),
+        ([{**LISTED, "asset_id": f"notes-{TENANT_B}"}], []),
+    ],
+    ids=["listed", "empty", "other-run", "other-attempt", "another-tenants"],
+)
+async def test_only_an_allowed_version_is_used_on_every_path(
+    app, in_memory_retrieval, path, allowed, used
+):
+    await index_osmosis_notes(in_memory_retrieval)
+    body, permission = PATHS[path]
+    raw = encode({"response_nonce": NONCE, "denied_assets": [], "allowed": allowed, **body})
+    response = await post(app, path, raw, signed(path, raw, permission))
+    assert response.status_code == 200, response.text
+    assert response.json()["sources_used"] == used
+    if not used:
+        assert "osmosis moves water" not in json.dumps(response.json()["data"])
+
+
+@pytest.mark.parametrize(
+    "allowed",
+    [
+        "notes",
+        ["notes"],
+        [{"asset_id": "a", "run_number": 1}],
+        [{**LISTED, "run_number": 0}],
+        [{**LISTED, "attempt": 2**31}],
+        [{**LISTED, "asset_id": "a/b"}],
+        [{**LISTED, "tenant_id": TENANT_B}],
+        [LISTED] * 5001,
+    ],
+    ids=[
+        "not-a-list",
+        "not-an-object",
+        "no-attempt",
+        "run-zero",
+        "attempt-too-large",
+        "slash",
+        "names-a-tenant",
+        "past-the-limit",
+    ],
+)
+async def test_a_malformed_or_oversized_allow_list_is_422(app, allowed):
+    raw = encode(
+        {"response_nonce": NONCE, "denied_assets": [], "allowed": allowed, "query": "osmosis"}
+    )
+    response = await post(app, "/v1/ai/retrieve", raw, signed("/v1/ai/retrieve", raw, "ai.use"))
+    assert response.status_code == 422, response.text
+
+
+async def test_an_allow_list_at_the_limit_is_accepted(app):
+    raw = encode(
+        {
+            "response_nonce": NONCE,
+            "denied_assets": [],
+            "allowed": [{**LISTED, "asset_id": f"a{i}"} for i in range(5000)],
+            "query": "osmosis",
+        }
+    )
+    response = await post(app, "/v1/ai/retrieve", raw, signed("/v1/ai/retrieve", raw, "ai.use"))
+    assert response.status_code == 200, response.text
+
+
 # --- M3-D: provenance is the system's ----------------------------------------------------
 
 SOURCED = {

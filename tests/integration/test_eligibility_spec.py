@@ -1,10 +1,8 @@
 """M4 as a specification: the AI service's side of retrieval eligibility
 (build-backend docs/m4-retrieval-eligibility-design.md, sections 3.2 to 3.5).
 
-Every test is a strict xfail on real PostgreSQL: it fails today for the reason
-in its marker, and when M4-B makes it pass the strict marker turns that into a
-failure, so the marker is removed in the same commit. No existing test is
-changed.
+On real PostgreSQL. The one strict xfail left is the request body requiring the
+list, which phase 4 does.
 
 The seam is one new, required, keyword-only field on ``RetrievalFilter``:
 ``allowed``, a frozenset of ``(asset_id, run_number, attempt)``. The same
@@ -26,7 +24,7 @@ pytestmark = pytest.mark.skipif(
     not os.getenv("DATABASE_URL", "").startswith("postgresql"),
     reason="needs PostgreSQL",
 )
-M4B = "M4-B phase 2 (design section 7)"
+M4B = "M4-B phase 4 (design section 7)"
 TEXT = "Kirchhoff's current law: the charge entering a junction equals the charge leaving it."
 
 
@@ -76,13 +74,11 @@ async def found(store, tenant, allowed) -> set[tuple[str, int, int]]:
     }
 
 
-@strict("RetrievalFilter has no allow-list; absence still means unfiltered")
 def test_an_allow_list_is_required_never_defaulted():
     with pytest.raises(TypeError):
         RetrievalFilter(tenant_id="t", denied_assets=frozenset())  # type: ignore[call-arg]
 
 
-@strict("an empty list is not a filter today")
 async def test_an_empty_allow_list_returns_nothing_even_for_an_institutional_document(
     store,
 ):
@@ -92,7 +88,6 @@ async def test_an_empty_allow_list_returns_nothing_even_for_an_institutional_doc
     assert await found(store, tenant, set()) == set()
 
 
-@strict("only the document's scope gates retrieval today")
 async def test_only_the_listed_document_is_returned(store):
     tenant, listed, unlisted = str(uuid.uuid4()), asset(), asset()
     for doc in (listed, unlisted):
@@ -101,7 +96,6 @@ async def test_only_the_listed_document_is_returned(store):
     assert await found(store, tenant, {(listed, 1, 1)}) == {(listed, 1, 1)}
 
 
-@strict("the run and attempt are not part of the match today")
 @pytest.mark.parametrize("run,attempt", [(2, 1), (1, 2)])
 async def test_a_listing_for_another_run_or_attempt_matches_no_chunk(store, run, attempt):
     tenant, doc = str(uuid.uuid4()), asset()
@@ -110,7 +104,6 @@ async def test_a_listing_for_another_run_or_attempt_matches_no_chunk(store, run,
     assert await found(store, tenant, {(doc, run, attempt)}) == set()
 
 
-@strict("a personal document is never retrievable today, even listed for its owner")
 async def test_a_personal_document_is_returned_only_when_listed(store):
     tenant, doc = str(uuid.uuid4()), asset()
     await index(store, tenant, doc)
@@ -119,7 +112,6 @@ async def test_a_personal_document_is_returned_only_when_listed(store):
     assert await found(store, tenant, {(doc, 1, 1)}) == {(doc, 1, 1)}
 
 
-@strict("the allow-list does not exist to be intersected with the scope")
 @pytest.mark.parametrize("scope", ["unknown", None])
 async def test_a_listed_document_without_a_retrievable_scope_is_never_returned(store, scope):
     tenant, doc = str(uuid.uuid4()), asset()
@@ -129,7 +121,6 @@ async def test_a_listed_document_without_a_retrievable_scope_is_never_returned(s
     assert await found(store, tenant, {(doc, 1, 1)}) == set()
 
 
-@strict("the allow-list does not exist")
 async def test_a_listed_asset_of_another_tenant_matches_nothing(store):
     tenant_a, tenant_b, doc = str(uuid.uuid4()), str(uuid.uuid4()), asset()
     await index(store, tenant_a, doc)
@@ -138,7 +129,6 @@ async def test_a_listed_asset_of_another_tenant_matches_nothing(store):
     assert await found(store, tenant_a, {(doc, 1, 1)}) == {(doc, 1, 1)}  # and it is A's alone
 
 
-@strict("a document that is not listed is excluded from the dense query only by its scope today")
 async def test_a_denied_document_stays_out_even_when_listed(store):
     tenant, doc = str(uuid.uuid4()), asset()
     await index(store, tenant, doc)

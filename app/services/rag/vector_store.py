@@ -89,6 +89,13 @@ class InMemoryVectorStore(VectorStorePort):
             # Filtering: the document's scope first (M3-D).
             if not self._retrievable(tid, chunk.document_id):
                 continue
+            meta = chunk.metadata or {}
+            if not filter.permits(
+                chunk.document_id,
+                int(meta.get("run_number", 1)),
+                int(meta.get("attempt", 1)),
+            ):
+                continue
             if chunk.document_id in filter.denied_assets:
                 continue
             if filter.course_code and chunk.course_code != filter.course_code:

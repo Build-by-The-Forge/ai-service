@@ -37,8 +37,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.rag.contracts import ChunkProvenance, DocumentChunk, RetrievalFilter
-from app.core.rag.scope import RETRIEVABLE_SCOPES
+from app.core.rag.contracts import AllowList, ChunkProvenance, DocumentChunk, RetrievalFilter
+from app.core.rag.scope import RETRIEVABLE_SCOPES, KnowledgeScope
 from app.core.rag.errors import (
     StaleIndexWriteError,
     TenantContextMissingError,
@@ -76,8 +76,17 @@ _SPARSE = text(
     " WHERE c.tenant_id = :tenant_id AND c.content_tsv @@ q.query"
     " AND s.scope = ANY(CAST(:scopes AS text[]))"
     " AND NOT (c.asset_id = ANY(CAST(:denied AS text[])))"
+    " AND (CAST(:allowed_assets AS text[]) IS NULL OR (c.asset_id, c.run_number, c.attempt) IN"
+    " (SELECT * FROM unnest(CAST(:allowed_assets AS text[]), CAST(:allowed_runs AS integer[]),"
+    " CAST(:allowed_attempts AS integer[]))))"
     " AND (CAST(:asset_ids AS text[]) IS NULL OR c.asset_id = ANY(CAST(:asset_ids AS text[])))"
     " ORDER BY score DESC, c.chunk_id LIMIT :top_k"
+)
+
+_ALLOWED_VERSION = text(
+    "(document_chunks.asset_id, document_chunks.run_number, document_chunks.attempt) IN"
+    " (SELECT * FROM unnest(CAST(:allowed_assets AS text[]), CAST(:allowed_runs AS integer[]),"
+    " CAST(:allowed_attempts AS integer[])))"
 )
 
 
@@ -85,6 +94,26 @@ def _tenant(tenant_id: str | None) -> str:
     if not tenant_id or not tenant_id.strip():
         raise TenantContextMissingError("the chunk index requires the verified tenant_id")
     return tenant_id
+
+
+def _scopes(filter: RetrievalFilter) -> list[str]:
+    """A personal document is returned only under an allow-list, which holds
+    it for its owner alone; without one, only institutional documents are."""
+    if filter.allowed is None:
+        return list(RETRIEVABLE_SCOPES)
+    return [*RETRIEVABLE_SCOPES, KnowledgeScope.PERSONAL.value]
+
+
+def _allowed_arrays(allowed: AllowList) -> dict[str, list[Any] | None]:
+    """The allow-list as three parallel arrays, or NULLs when there is none."""
+    if allowed is None:
+        return {"allowed_assets": None, "allowed_runs": None, "allowed_attempts": None}
+    versions = sorted(allowed)
+    return {
+        "allowed_assets": [asset_id for asset_id, _, _ in versions],
+        "allowed_runs": [run for _, run, _ in versions],
+        "allowed_attempts": [attempt for _, _, attempt in versions],
+    }
 
 
 def _to_contract(row: Any) -> DocumentChunk:
@@ -260,6 +289,8 @@ class PgChunkIndex(VectorStorePort, LexicalIndexPort):
         self, vector: list[float], filter: RetrievalFilter, top_k: int = 10
     ) -> list[tuple[DocumentChunk, float]]:
         tenant_id = _tenant(filter.tenant_id)
+        if filter.allowed is not None and not filter.allowed:
+            return []
         distance = ChunkRow.embedding.op("<=>", return_type=Float)(vector)
         stmt = (
             select(*_COLUMNS, distance.label("distance"))
@@ -270,7 +301,7 @@ class PgChunkIndex(VectorStorePort, LexicalIndexPort):
                     AssetScope.asset_id == ChunkRow.asset_id,
                 ),
             )
-            .where(ChunkRow.tenant_id == tenant_id, AssetScope.scope.in_(RETRIEVABLE_SCOPES))
+            .where(ChunkRow.tenant_id == tenant_id, AssetScope.scope.in_(_scopes(filter)))
             .order_by(distance)
             .limit(top_k)
         )
@@ -278,6 +309,8 @@ class PgChunkIndex(VectorStorePort, LexicalIndexPort):
             stmt = stmt.where(ChunkRow.asset_id.in_(filter.document_ids))
         if filter.denied_assets:
             stmt = stmt.where(ChunkRow.asset_id.not_in(sorted(filter.denied_assets)))
+        if filter.allowed is not None:
+            stmt = stmt.where(_ALLOWED_VERSION.bindparams(**_allowed_arrays(filter.allowed)))
         try:
             async with self._session() as db, db.begin():
                 await db.execute(text("SET LOCAL hnsw.iterative_scan = relaxed_order"))
@@ -294,12 +327,13 @@ class PgChunkIndex(VectorStorePort, LexicalIndexPort):
         self, query: str, filter: RetrievalFilter, top_k: int = 10
     ) -> list[tuple[DocumentChunk, float]]:
         tenant_id = _tenant(filter.tenant_id)
-        if not query.strip():
+        if not query.strip() or (filter.allowed is not None and not filter.allowed):
             return []
         params = {
             "query": query,
             "tenant_id": tenant_id,
-            "scopes": list(RETRIEVABLE_SCOPES),
+            "scopes": _scopes(filter),
+            **_allowed_arrays(filter.allowed),
             "denied": sorted(filter.denied_assets),
             "asset_ids": list(filter.document_ids) if filter.document_ids else None,
             "top_k": top_k,

@@ -89,7 +89,7 @@ class DummyPubSubHandler:
 @pytest.mark.asyncio
 async def test_retrieve_route_returns_api_response_with_dummy_retriever():
     class DummyRetriever:
-        async def retrieve(self, query: str, denied_assets: frozenset[str]):
+        async def retrieve(self, query: str, denied_assets: frozenset[str], allowed=None):
             return Retrieved(items=[{"text": f"dummy {query}"}], sources_used=())
 
     response = await retrieve_route.retrieve(

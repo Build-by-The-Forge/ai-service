@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from app.core.rag.contracts import DocumentChunk
+from app.core.rag.contracts import DocumentChunk, RetrievalFilter
 
 
 class UnrecordedPassageError(Exception):
@@ -42,6 +42,18 @@ def source_of(chunk: DocumentChunk) -> SourceUsed:
     return SourceUsed(
         chunk.document_id, int(meta.get("run_number", 1)), int(meta.get("attempt", 1))
     )
+
+
+class SourceNotAllowedError(Exception):
+    """Retrieval returned a version the request didn't allow: a fault in the
+    index's filter, so nothing of it may be answered or returned."""
+
+
+def require_allowed(sources: Iterable[SourceUsed], scope: RetrievalFilter) -> None:
+    """sources_used is within the request's allow-list, or the request fails."""
+    for source in sources:
+        if not scope.permits(source.asset_id, source.run_number, source.attempt):
+            raise SourceNotAllowedError(source.asset_id)
 
 
 class RetrievalRecorder:
