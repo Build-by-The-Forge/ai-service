@@ -77,6 +77,44 @@ def ids():
     return str(uuid.uuid4()), f"asset-{uuid.uuid4().hex[:12]}"
 
 
+async def test_a_retired_asset_loses_its_chunks_and_can_never_be_written_again(store, ids):
+    tenant, asset = ids
+    await raise_to(store, tenant, asset, 1, 1)
+    await write(store, tenant, asset, texts=("a", "b"))
+
+    assert await store.retire_asset(tenant_id=tenant, asset_id=asset) == 2
+
+    assert await rows(tenant, asset) == []
+    # Neither the attempt that wrote it, nor any dispatched later.
+    await raise_to(store, tenant, asset, 2, 1)
+    for run in (1, 2):
+        with pytest.raises(StaleIndexWriteError):
+            await write(store, tenant, asset, run=run)
+    assert await rows(tenant, asset) == []
+    assert await store.retire_asset(tenant_id=tenant, asset_id=asset) == 0
+
+
+async def test_retiring_before_anything_was_indexed_still_closes_the_asset(store, ids):
+    tenant, asset = ids
+
+    assert await store.retire_asset(tenant_id=tenant, asset_id=asset) == 0
+
+    await raise_to(store, tenant, asset, 1, 1)
+    with pytest.raises(StaleIndexWriteError):
+        await write(store, tenant, asset)
+
+
+async def test_only_the_assets_own_tenant_can_retire_it(store, ids):
+    tenant, asset = ids
+    await raise_to(store, tenant, asset, 1, 1)
+    await write(store, tenant, asset)
+
+    with pytest.raises(AssetHeldByAnotherTenantError):
+        await store.retire_asset(tenant_id=str(uuid.uuid4()), asset_id=asset)
+
+    assert await rows(tenant, asset) == [("one", 1, 1)]
+
+
 async def test_an_asset_without_a_fence_cannot_be_written(store, ids):
     tenant, asset = ids
     with pytest.raises(StaleIndexWriteError):

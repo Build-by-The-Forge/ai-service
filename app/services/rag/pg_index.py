@@ -47,6 +47,7 @@ from app.core.rag.errors import (
 from app.db.models.asset_scope import AssetScope
 from app.db.models.document_chunk import DocumentChunk as ChunkRow
 from app.db.models.ingestion_fence import IngestionFence
+from app.services.rag.index_fence import RETIRED
 from app.services.rag.lexical import LexicalIndexPort
 from app.services.rag.scopes import refuse_if_held_elsewhere
 from app.services.rag.vector_store import VectorStorePort
@@ -164,6 +165,38 @@ class PgChunkIndex(VectorStorePort, LexicalIndexPort):
         except SQLAlchemyError as exc:
             raise VectorStoreError(f"{type(exc).__name__}: {exc}", store_type=STORE) from exc
         return int(row.run_number), int(row.attempt)
+
+    async def retire_asset(self, *, tenant_id: str, asset_id: str) -> int:
+        """Delete the asset's chunks and raise its fence to RETIRED in one
+        transaction. A write in progress holds the fence row's lock, so this
+        waits for it and then removes what it wrote; any later write finds a
+        fence it can't equal. Another tenant's asset is refused."""
+        tenant_id = _tenant(tenant_id)
+        insert = pg_insert(IngestionFence).values(
+            tenant_id=tenant_id, asset_id=asset_id, run_number=RETIRED[0], attempt=RETIRED[1]
+        )
+        stmt = insert.on_conflict_do_update(
+            index_elements=[IngestionFence.tenant_id, IngestionFence.asset_id],
+            set_={
+                "run_number": insert.excluded.run_number,
+                "attempt": insert.excluded.attempt,
+                "updated_at": func.now(),
+            },
+        )
+        try:
+            async with self._session() as db, db.begin():
+                await refuse_if_held_elsewhere(
+                    db, tenant_id=tenant_id, asset_id=asset_id, lock=True
+                )
+                await db.execute(stmt)
+                result = await db.execute(
+                    delete(ChunkRow).where(
+                        ChunkRow.tenant_id == tenant_id, ChunkRow.asset_id == asset_id
+                    )
+                )
+        except SQLAlchemyError as exc:
+            raise VectorStoreError(f"{type(exc).__name__}: {exc}", store_type=STORE) from exc
+        return int(getattr(result, "rowcount", 0) or 0)
 
     async def replace_asset(
         self,
