@@ -53,6 +53,16 @@ ROUTES = [
         {"response_nonce": NONCE, "denied_assets": [], "message": "What is osmosis?"},
     ),
     (
+        "/v1/ai/tutor/turn",
+        "ai.use",
+        {
+            "response_nonce": NONCE,
+            "denied_assets": [],
+            "message": "And in plants?",
+            "earlier_questions": ["What is osmosis?"],
+        },
+    ),
+    (
         "/v1/ai/explain",
         "ai.use",
         {"response_nonce": NONCE, "denied_assets": [], "subject": "osmosis"},
@@ -148,10 +158,13 @@ async def test_chat_uses_the_context_tenant_and_user(app, memory, in_memory_retr
 
     data = response.json()["data"]
     assert memory.reads == [(TENANT_A, USER_ID)]
-    assert data["memory_used"] == f"memory of {USER_ID}: mastery=0.5"
-    [context] = data["context_used"]
-    assert context["text"].startswith(f"Tenant {TENANT_A} notes")
     assert data["answer"].startswith("[deterministic model]")
+    # Neither learning memory nor retrieved passages are returned (G-18):
+    # only the cited ones, as citations.
+    assert set(data) == {"answer", "grounded", "citations"}
+    assert "memory of" not in response.text
+    [citation] = data["citations"]
+    assert citation["excerpt"].startswith(f"Tenant {TENANT_A} notes")
 
 
 async def test_retrieval_follows_the_context_tenant(app, in_memory_retrieval):
@@ -280,6 +293,56 @@ async def test_a_body_changed_after_signing_is_401(app):
             "ai.use",
             {"response_nonce": NONCE, "denied_assets": [], "query": "x" * 4001},
         ),
+        (
+            "/v1/ai/tutor/turn",
+            "ai.use",
+            {"response_nonce": NONCE, "denied_assets": [], "message": "x" * 4001},
+        ),
+        (
+            "/v1/ai/tutor/turn",
+            "ai.use",
+            {
+                "response_nonce": NONCE,
+                "denied_assets": [],
+                "message": "q",
+                "earlier_questions": ["a", "b", "c", "d"],
+            },
+        ),
+        (
+            "/v1/ai/tutor/turn",
+            "ai.use",
+            {
+                "response_nonce": NONCE,
+                "denied_assets": [],
+                "message": "q",
+                "earlier_questions": ["x" * 4001],
+            },
+        ),
+        (
+            "/v1/ai/tutor/turn",
+            "ai.use",
+            {
+                "response_nonce": NONCE,
+                "denied_assets": [],
+                "message": "q",
+                "earlier_questions": [""],
+            },
+        ),
+        (
+            "/v1/ai/tutor/turn",
+            "ai.use",
+            {"response_nonce": NONCE, "denied_assets": [], "message": "q", "conversation_id": "c1"},
+        ),
+        (
+            "/v1/ai/tutor/turn",
+            "ai.use",
+            {
+                "response_nonce": NONCE,
+                "denied_assets": [],
+                "message": "q",
+                "history": [{"role": "assistant", "content": "a"}],
+            },
+        ),
     ],
 )
 async def test_inputs_beyond_the_limits_are_422(app, path, permission, body):
@@ -292,6 +355,23 @@ async def test_the_limits_themselves_are_accepted(app):
     path = "/v1/ai/generate-questions"
     response = await post(app, path, raw, signed(path, raw, "ai.questions.generate"))
     assert response.status_code == 200
+
+
+async def test_a_tutor_turn_accepts_three_earlier_questions_and_reads_no_memory(app, memory):
+    raw = encode(
+        {
+            "response_nonce": NONCE,
+            "denied_assets": [],
+            "message": "x" * 4000,
+            "earlier_questions": ["a", "b", "x" * 4000],
+        }
+    )
+    path = "/v1/ai/tutor/turn"
+    response = await post(app, path, raw, signed(path, raw, "ai.use"))
+    assert response.status_code == 200, response.text
+    # Stateless and memory-free: the turn neither reads nor returns memory.
+    assert memory.reads == []
+    assert "memory_used" not in response.json()["data"]
 
 
 # --- M5: structured question generation -------------------------------------------------

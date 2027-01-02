@@ -155,6 +155,25 @@ so it can't change silently.
 - **Revisit when:** paddleocr is upgraded (later releases restructure
   their imports), or anything starts using imgaug's multicore API.
 
+## Accepted advisory: Pillow CVE-2026-137940
+
+- **Advisory:** CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9. Integer division or
+  modulo in `PIL.ImageMath` can raise a hardware exception, which ends the
+  process (denial of service). No fixed release exists: 13.0.0, the latest,
+  is affected.
+- **Exposure in this service:**
+  - nothing in this repository references `ImageMath`;
+  - in a development environment with the OCR stack installed (Pillow
+    12.3.0, not the image's 13.0.0), the only user outside `ImageMath`
+    itself is Pillow's GIF writer, which takes a maximum and converts, with
+    no division or modulo;
+  - image input is limited to PNG, JPEG, TIFF and WEBP, and nothing writes
+    GIFs;
+  - **not checked:** the built production image itself.
+- **Decision:** proposed for acceptance; the owner's merge accepts it.
+- **Revisit when:** Pillow publishes a fixed release. Upgrade and remove the
+  entry; the audit fails on an entry that no longer matches.
+
 ## Malformed and oversized image input (218c0cf, 1ee0466)
 
 Before, input reached OpenCV inside paddleocr unchecked:
