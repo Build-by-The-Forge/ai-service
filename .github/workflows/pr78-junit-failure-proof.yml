@@ -1,0 +1,99 @@
+name: PR 78 JUnit failure proof
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  prove:
+    name: JUnit ${{ matrix.report }}
+    if: github.head_ref == 'codex/pr78-junit-failure-proof'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        report: [valid, missing, malformed]
+    env:
+      PROBE_REPORT: ${{ matrix.report }}
+      PYTHONPATH: .
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install the reviewed pytest versions
+        run: python -m pip install pytest==9.0.3 pytest-cov==7.0.0
+      - name: Prepare the synthetic failure
+        run: |
+          mkdir -p app tests
+          printf '%s\n' 'VALUE = 1' > app/__init__.py
+          cat > tests/test_reporting_probe.py <<'PY'
+          from app import VALUE
+
+          def test_reporting_probe():
+              assert VALUE == 2, "intentional synthetic failure for PR 78"
+          PY
+          cat > tests/conftest.py <<'PY'
+          import os
+          from pathlib import Path
+
+          import pytest
+
+          @pytest.hookimpl(wrapper=True, tryfirst=True)
+          def pytest_sessionfinish(session, exitstatus):
+              result = yield
+              report = Path("pytest-junit.xml")
+              assert exitstatus == pytest.ExitCode.TESTS_FAILED
+              assert report.is_file()
+              assert "intentional synthetic failure for PR 78" in report.read_text()
+              mode = os.environ["PROBE_REPORT"]
+              if mode == "missing":
+                  report.unlink()
+              elif mode == "malformed":
+                  report.write_text("<testsuites><broken", encoding="utf-8")
+              print(f"Prepared {mode} report after pytest produced JUnit XML.")
+              return result
+          PY
+
+      # Steps below come from PR 78. Echo the summary for log inspection
+      # and suffix the artifact name so matrix jobs can upload independently.
+      - name: Run tests
+        run: |
+          pytest tests/ -v -ra --tb=short --junitxml=pytest-junit.xml --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml
+
+      # A red run explains itself: the failing tests and their error lines go to the job
+      # summary, and the full JUnit report is an artifact (read it with a tool, no log scraping).
+      - name: Summarise test failures
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import os, xml.etree.ElementTree as ET
+          if not os.path.exists("pytest-junit.xml"):
+              print("No JUnit report: the tests did not finish (see the run log).")
+          else:
+              root = ET.parse("pytest-junit.xml").getroot()
+              cases = list(root.iter("testcase"))
+              bad = [(c, t) for c in cases for t in ("failure", "error") if c.find(t) is not None]
+              print("### Tests: %d run, %d failing or erroring" % (len(cases), len(bad)))
+              for c, t in bad[:60]:
+                  e = c.find(t)
+                  lines = [l for l in (e.text or "").splitlines() if l.startswith("E ")][:4]
+                  print("- `%s::%s`" % (c.get("classname"), c.get("name")))
+                  for l in lines or [(e.get("message") or "")[:200]]:
+                      print("  - `%s`" % l[:200].replace("`", "'"))
+              if len(bad) > 60:
+                  print("... and %d more (see the pytest-junit artifact)" % (len(bad) - 60))
+          PY
+          cat "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload JUnit report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: pytest-junit-${{ matrix.report }}
+          path: pytest-junit.xml
+          retention-days: 14
