@@ -56,9 +56,8 @@ class RetrievingRequest(SignedAIRequest):
     whatever their stored scope. Absence never means none, so the field
     is required and an empty list must be sent explicitly.
 
-    ``allowed`` (M4) narrows retrieval to exactly these versions, and with it
-    a personal document can be returned; an empty list returns nothing. It is
-    optional until the backend sends it on every call.
+    ``allowed`` (M4) lists the only versions this call may retrieve. It is
+    required: absence never means everything. An empty list returns nothing.
 
     ``response_nonce`` is the single-use nonce the backend issued for this
     request. The response signature covers it, and the backend accepts one
@@ -66,12 +65,10 @@ class RetrievingRequest(SignedAIRequest):
 
     denied_assets: list[DeniedAssetId] = Field(..., max_length=MAX_DENIED_ASSETS)
     response_nonce: str = Field(..., pattern=RESPONSE_NONCE_PATTERN)
-    allowed: list[AllowedVersion] | None = Field(default=None, max_length=MAX_ALLOWED)
+    allowed: list[AllowedVersion] = Field(..., max_length=MAX_ALLOWED)
 
     @property
     def allow_list(self) -> AllowList:
-        if self.allowed is None:
-            return None
         return frozenset((v.asset_id, v.run_number, v.attempt) for v in self.allowed)
 
 

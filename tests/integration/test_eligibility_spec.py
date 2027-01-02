@@ -1,8 +1,7 @@
 """M4 as a specification: the AI service's side of retrieval eligibility
 (build-backend docs/m4-retrieval-eligibility-design.md, sections 3.2 to 3.5).
 
-On real PostgreSQL. The one strict xfail left is the request body requiring the
-list, which phase 4 does.
+On real PostgreSQL.
 
 The seam is one new, required, keyword-only field on ``RetrievalFilter``:
 ``allowed``, a frozenset of ``(asset_id, run_number, attempt)``. The same
@@ -24,12 +23,7 @@ pytestmark = pytest.mark.skipif(
     not os.getenv("DATABASE_URL", "").startswith("postgresql"),
     reason="needs PostgreSQL",
 )
-M4B = "M4-B phase 4 (design section 7)"
 TEXT = "Kirchhoff's current law: the charge entering a junction equals the charge leaving it."
-
-
-def strict(reason: str):
-    return pytest.mark.xfail(strict=True, reason=f"{reason}: {M4B}")
 
 
 def unit(axis: int) -> list[float]:
@@ -142,7 +136,6 @@ async def test_a_denied_document_stays_out_even_when_listed(store):
     assert await store.query_sparse("charge junction", filter, top_k=50) == []
 
 
-@strict("the retrieving request bodies carry no allow-list")
 def test_every_retrieving_request_requires_a_bounded_allow_list():
     from app.schemas.ai import (
         ChatRequest,

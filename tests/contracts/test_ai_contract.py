@@ -62,11 +62,10 @@ def test_retrieving_routes_publish_the_shared_denial_limit_and_the_envelope(path
     the backend: a change moves in both repositories, tested together."""
     operation = SPEC["paths"][path]["post"]
     request = schema(operation["requestBody"]["content"]["application/json"]["schema"])
-    assert {"denied_assets", "response_nonce"} <= set(request["required"])
+    assert {"denied_assets", "response_nonce", "allowed"} <= set(request["required"])
     assert request["properties"]["denied_assets"]["maxItems"] == 1000
     # M4: the allow-list and its limit, also shared with the backend.
-    [allowed, _absent] = request["properties"]["allowed"]["anyOf"]
-    assert allowed["maxItems"] == 5000
+    assert request["properties"]["allowed"]["maxItems"] == 5000
     response = schema(operation["responses"]["200"]["content"]["application/json"]["schema"])
     assert "sources_used" in response["required"]
 
@@ -84,7 +83,7 @@ def test_the_tutor_turn_contract_is_the_frozen_one():
         "response_nonce",
         "allowed",
     }
-    assert set(request["required"]) == {"message", "denied_assets", "response_nonce"}
+    assert set(request["required"]) == {"message", "denied_assets", "response_nonce", "allowed"}
     earlier = request["properties"]["earlier_questions"]
     assert earlier["maxItems"] == 3
     assert (earlier["items"]["minLength"], earlier["items"]["maxLength"]) == (1, 4000)

@@ -108,6 +108,13 @@ async def notes(in_memory_retrieval):
     await institutional(get_scope_store(), TENANT_A, "notes")
 
 
+# What the caller may use here: the first run of each passage these tests index.
+ALLOWED = [
+    {"asset_id": asset_id, "run_number": 1, "attempt": 1}
+    for asset_id in ("notes", "plants", "unscoped")
+]
+
+
 def serving(guard, llm: FakeModel | GatewayLLM):
     app = create_app(replay_guard=guard)
     app.dependency_overrides[get_ai_orchestrator] = lambda: AIOrchestrator(
@@ -127,7 +134,9 @@ def through(*adapters: ModelProviderAdapter, approved: set[str] | None = None) -
 
 
 async def post(app, path: str, permission: str, body: dict):
-    raw = json.dumps({"response_nonce": NONCE, "denied_assets": [], **body}).encode()
+    raw = json.dumps(
+        {"response_nonce": NONCE, "denied_assets": [], "allowed": ALLOWED, **body}
+    ).encode()
     headers = signed_headers(
         raw, target=path, context=user_context(tenant_id=TENANT_A, permissions=(permission,))
     )

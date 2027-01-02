@@ -94,7 +94,10 @@ async def test_retrieve_route_returns_api_response_with_dummy_retriever():
 
     response = await retrieve_route.retrieve(
         body=RetrieveRequest(
-            query="test", denied_assets=[], response_nonce="Zt3m0VbqO9aX1yR4kLw2pQ8sHn6uJc5d"
+            query="test",
+            denied_assets=[],
+            allowed=[],
+            response_nonce="Zt3m0VbqO9aX1yR4kLw2pQ8sHn6uJc5d",
         ),
         call=types.SimpleNamespace(request_id="4f1c2a7e-4b3d-4c8e-9a1f-2d3e4f5a6b7c"),
         retriever=DummyRetriever(),
