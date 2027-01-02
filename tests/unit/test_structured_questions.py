@@ -18,7 +18,7 @@ PASSAGE = (
 class NoRetrieval:
     """One course passage on the topic."""
 
-    async def evidence(self, query, denied_assets):
+    async def evidence(self, query, denied_assets, allowed=None):
         passage = Passage(1, PASSAGE, "chunk-1", "asset-1", 1, 1)
         return Evidence(query=query, passages=(passage,), sources_used=sources_for(passage))
 
@@ -183,7 +183,7 @@ class RecordingRetrieval(NoRetrieval):
     def __init__(self):
         self.queries: list[str] = []
 
-    async def evidence(self, query, denied_assets):
+    async def evidence(self, query, denied_assets, allowed=None):
         self.queries.append(query)
         return await super().evidence(query, denied_assets)
 

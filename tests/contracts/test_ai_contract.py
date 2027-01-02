@@ -64,6 +64,9 @@ def test_retrieving_routes_publish_the_shared_denial_limit_and_the_envelope(path
     request = schema(operation["requestBody"]["content"]["application/json"]["schema"])
     assert {"denied_assets", "response_nonce"} <= set(request["required"])
     assert request["properties"]["denied_assets"]["maxItems"] == 1000
+    # M4: the allow-list and its limit, also shared with the backend.
+    [allowed, _absent] = request["properties"]["allowed"]["anyOf"]
+    assert allowed["maxItems"] == 5000
     response = schema(operation["responses"]["200"]["content"]["application/json"]["schema"])
     assert "sources_used" in response["required"]
 
@@ -79,6 +82,7 @@ def test_the_tutor_turn_contract_is_the_frozen_one():
         "earlier_questions",
         "denied_assets",
         "response_nonce",
+        "allowed",
     }
     assert set(request["required"]) == {"message", "denied_assets", "response_nonce"}
     earlier = request["properties"]["earlier_questions"]

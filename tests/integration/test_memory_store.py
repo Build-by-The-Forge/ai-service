@@ -92,7 +92,7 @@ class RecordingLLM(FakeModel):
 
 
 class OnePassage:
-    async def evidence(self, query, denied_assets):
+    async def evidence(self, query, denied_assets, allowed=None):
         passage = Passage(
             number=1, text="Osmosis.", chunk_id="c1", document_id="d1", page_start=1, page_end=1
         )

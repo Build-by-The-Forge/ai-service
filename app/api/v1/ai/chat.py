@@ -25,6 +25,7 @@ async def chat(
         user_id=user_id,
         question=body.message,
         denied_assets=frozenset(body.denied_assets),
+        allowed=body.allow_list,
         invocation=invocation_context(call, "chat"),
     )
 

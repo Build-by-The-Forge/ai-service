@@ -44,7 +44,10 @@ async def test_in_memory_vector_store_dense_retrieval_and_tenant_isolation():
     # Search for school_1 only
     query_vec = await embedder.embed_text("memory management paging")
     filter_t1 = RetrievalFilter(
-        tenant_id="school_1", course_code="CSC301", denied_assets=frozenset()
+        tenant_id="school_1",
+        course_code="CSC301",
+        denied_assets=frozenset(),
+        allowed=None,
     )
     results = await store.query_dense(query_vec, filter=filter_t1, top_k=5)
 
@@ -81,7 +84,7 @@ async def test_bm25_lexical_index_sparse_keyword_matching():
 
     await index.index_chunks([chunk1, chunk2])
 
-    filter_bio = RetrievalFilter(tenant_id="school_1", denied_assets=frozenset())
+    filter_bio = RetrievalFilter(tenant_id="school_1", denied_assets=frozenset(), allowed=None)
     results = await index.query_sparse("chloroplasts chlorophyll", filter=filter_bio, top_k=5)
 
     assert len(results) == 1
@@ -95,5 +98,6 @@ async def test_vector_store_requires_tenant_id():
     store = InMemoryVectorStore()
     with pytest.raises(TenantContextMissingError):
         await store.query_dense(
-            [0.1, 0.2], filter=RetrievalFilter(tenant_id="", denied_assets=frozenset())
+            [0.1, 0.2],
+            filter=RetrievalFilter(tenant_id="", denied_assets=frozenset(), allowed=None),
         )

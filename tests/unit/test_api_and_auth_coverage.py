@@ -16,14 +16,21 @@ from app.services.rag.retrieval import Retrieved
 
 class DummyOrchestrator:
     async def chat(
-        self, user_id: str, question: str, denied_assets: frozenset[str], invocation=None
+        self,
+        user_id: str,
+        question: str,
+        denied_assets: frozenset[str],
+        allowed=None,
+        invocation=None,
     ):
         return {
             "answer": "ok",
             "sources_used": [{"asset_id": "a1", "run_number": 1, "attempt": 1}],
         }
 
-    async def explain(self, subject: str, denied_assets: frozenset[str], invocation=None):
+    async def explain(
+        self, subject: str, denied_assets: frozenset[str], allowed=None, invocation=None
+    ):
         return {"explanation": f"explained {subject}", "sources_used": []}
 
     async def generate_questions(
@@ -40,7 +47,7 @@ USER_CALL = types.SimpleNamespace(
 
 
 class DummyRetriever:
-    async def retrieve(self, query: str, denied_assets: frozenset[str]):
+    async def retrieve(self, query: str, denied_assets: frozenset[str], allowed=None):
         return Retrieved(
             items=[{"text": f"document for {query}"}], sources_used=(SourceUsed("a1", 1, 1),)
         )

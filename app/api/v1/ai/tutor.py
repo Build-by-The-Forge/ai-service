@@ -31,6 +31,7 @@ async def tutor_turn(
         question=body.message,
         earlier_questions=list(body.earlier_questions),
         denied_assets=frozenset(body.denied_assets),
+        allowed=body.allow_list,
         invocation=invocation_context(call, "chat"),
     )
     sources_used = result.pop("sources_used")

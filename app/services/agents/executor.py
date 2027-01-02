@@ -141,6 +141,7 @@ class AgentExecutor:
             capabilities=context.capabilities,
             deadline=context.deadline,
             denied_assets=context.denied_assets,
+            allowed=context.allowed,
             _is_cancelled=context._is_cancelled,
         )
 

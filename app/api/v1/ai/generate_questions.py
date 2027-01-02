@@ -20,6 +20,7 @@ async def generate_questions(
     result = await orchestrator.generate_questions(
         body.topic,
         frozenset(body.denied_assets),
+        allowed=body.allow_list,
         count=body.count,
         difficulty=body.difficulty,
         question_type=body.question_type,

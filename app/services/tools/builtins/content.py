@@ -65,6 +65,7 @@ async def content_search_handler(context: ToolContext, arguments: dict[str, Any]
         tenant_id=context.tenant_id,
         course_code=str(course_code) if course_code else None,
         denied_assets=context.denied_assets,
+        allowed=context.allowed,
     )
     retrieval_policy = RetrievalPolicy(top_k=max(1, min(limit, 10)))
 

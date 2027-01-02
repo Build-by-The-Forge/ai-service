@@ -1,3 +1,4 @@
+from app.core.rag.contracts import AllowList
 from app.core.learning_memory_gate import LearningMemoryDisabled
 from app.core.models.contracts import ModelInvocationContext
 from app.core.prompt_builder import PromptBuilder
@@ -21,6 +22,7 @@ class AIOrchestrator:
         question: str,
         denied_assets: frozenset[str],
         invocation: ModelInvocationContext | None = None,
+        allowed: AllowList = None,
     ):
         try:
             user_memory = await self.memory.get_user_memory(user_id)
@@ -39,7 +41,7 @@ class AIOrchestrator:
 
         memory_text = "\n".join(memory_items)
 
-        evidence = await self.retriever.evidence(question, denied_assets)
+        evidence = await self.retriever.evidence(question, denied_assets, allowed=allowed)
         answer = await self._grounded(
             evidence,
             "chat_tutor",
@@ -63,12 +65,13 @@ class AIOrchestrator:
         earlier_questions: list[str],
         denied_assets: frozenset[str],
         invocation: ModelInvocationContext | None = None,
+        allowed: AllowList = None,
     ):
         """One AI Tutor conversation turn (M3-F). Stateless: nothing of the
         turn is kept, and learning memory is neither read nor written.
         Retrieval runs on the question alone; the earlier questions reach
         the prompt only. Only cited passages are returned, as citations."""
-        evidence = await self.retriever.evidence(question, denied_assets)
+        evidence = await self.retriever.evidence(question, denied_assets, allowed=allowed)
         answer = await self._grounded(
             evidence,
             "tutor_turn",
@@ -91,8 +94,9 @@ class AIOrchestrator:
         subject: str,
         denied_assets: frozenset[str],
         invocation: ModelInvocationContext | None = None,
+        allowed: AllowList = None,
     ):
-        evidence = await self.retriever.evidence(subject, denied_assets)
+        evidence = await self.retriever.evidence(subject, denied_assets, allowed=allowed)
         answer = await self._grounded(
             evidence,
             "explain",
@@ -135,11 +139,13 @@ class AIOrchestrator:
         difficulty: str = "medium",
         question_type: str = "mcq",
         invocation: ModelInvocationContext | None = None,
+        allowed: AllowList = None,
     ):
         with self.llm.for_capability("generate_questions", invocation) as llm:
             result = await StructuredQuestionGenerator(llm, self.retriever).generate(
                 topic,
                 denied_assets=denied_assets,
+                allowed=allowed,
                 count=count,
                 difficulty=difficulty,
                 question_type=question_type,

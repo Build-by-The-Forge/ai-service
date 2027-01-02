@@ -81,7 +81,7 @@ async def test_dense_returns_the_nearest_chunk_with_its_page(store, tenants):
     one = f"asset-1-{a}"
     assert await index(store, a, one) == 3
     (top, score), *_ = await store.query_dense(
-        unit(2), RetrievalFilter(tenant_id=a, denied_assets=frozenset()), top_k=3
+        unit(2), RetrievalFilter(tenant_id=a, denied_assets=frozenset(), allowed=None), top_k=3
     )
     assert top.content.startswith("Millikan") and score == pytest.approx(1.0)
     assert top.metadata["page_start"] == 3 and top.provenance.page_number == 3
@@ -94,14 +94,14 @@ async def test_sparse_ors_the_terms_and_stems(store, tenants):
     await index(store, a, one)
     hits = await store.query_sparse(
         "why do repelling charges matter xyzzy",
-        RetrievalFilter(tenant_id=a, denied_assets=frozenset()),
+        RetrievalFilter(tenant_id=a, denied_assets=frozenset(), allowed=None),
         top_k=3,
     )
     assert [c.content[:8] for c, _ in hits][:1] == ["Coulomb'"]
     assert all(0 < score < 1 for _, score in hits)
     assert (
         await store.query_sparse(
-            "the and of", RetrievalFilter(tenant_id=a, denied_assets=frozenset())
+            "the and of", RetrievalFilter(tenant_id=a, denied_assets=frozenset(), allowed=None)
         )
         == []
     )
@@ -113,10 +113,12 @@ async def test_tenant_b_never_retrieves_tenant_a(store, tenants):
     await index(store, a, one)
     await index(store, b, two, texts=["Photosynthesis converts light to energy."])
     dense = await store.query_dense(
-        unit(2), RetrievalFilter(tenant_id=b, denied_assets=frozenset()), top_k=10
+        unit(2), RetrievalFilter(tenant_id=b, denied_assets=frozenset(), allowed=None), top_k=10
     )
     sparse = await store.query_sparse(
-        "electron charge", RetrievalFilter(tenant_id=b, denied_assets=frozenset()), top_k=10
+        "electron charge",
+        RetrievalFilter(tenant_id=b, denied_assets=frozenset(), allowed=None),
+        top_k=10,
     )
     assert {c.tenant_id for c, _ in dense} == {b} and sparse == []
     # Deleting under another tenant touches nothing of this one's (the tenant
@@ -132,14 +134,14 @@ async def test_reindexing_the_same_run_is_idempotent(store, tenants):
     first = {
         c.chunk_id
         for c, _ in await store.query_dense(
-            unit(0), RetrievalFilter(a, denied_assets=frozenset()), 10
+            unit(0), RetrievalFilter(a, denied_assets=frozenset(), allowed=None), 10
         )
     }
     await index(store, a, one)
     again = {
         c.chunk_id
         for c, _ in await store.query_dense(
-            unit(0), RetrievalFilter(a, denied_assets=frozenset()), 10
+            unit(0), RetrievalFilter(a, denied_assets=frozenset(), allowed=None), 10
         )
     }
     assert first == again and await store.count(a) == 3
@@ -150,7 +152,9 @@ async def test_reindexing_replaces_the_asset_whole(store, tenants):
     one = f"asset-1-{a}"
     await index(store, a, one)
     await index(store, a, one, texts=["A single new chunk."], run=2)
-    rows = await store.query_dense(unit(0), RetrievalFilter(a, denied_assets=frozenset()), 10)
+    rows = await store.query_dense(
+        unit(0), RetrievalFilter(a, denied_assets=frozenset(), allowed=None), 10
+    )
     assert [c.content for c, _ in rows] == ["A single new chunk."]
     assert rows[0][0].metadata["run_number"] == 2
 
@@ -162,7 +166,9 @@ async def test_a_failed_reindex_leaves_the_previous_index_untouched(store, tenan
     with pytest.raises((VectorStoreError, ValueError)):
         await index(store, a, one, run=2, vectors=[unit(0), unit(1), [1.0, 0.0]])
     assert await store.count(a) == 3
-    rows = await store.query_dense(unit(0), RetrievalFilter(a, denied_assets=frozenset()), 10)
+    rows = await store.query_dense(
+        unit(0), RetrievalFilter(a, denied_assets=frozenset(), allowed=None), 10
+    )
     assert {c.metadata["run_number"] for c, _ in rows} == {1}
 
 
@@ -171,7 +177,7 @@ async def test_the_asset_filter_is_applied_in_the_query(store, tenants):
     one, two = f"asset-1-{a}", f"asset-2-{a}"
     await index(store, a, one)
     await index(store, a, two, texts=["Charge is conserved in every interaction."])
-    only = RetrievalFilter(tenant_id=a, document_ids=[two], denied_assets=frozenset())
+    only = RetrievalFilter(tenant_id=a, document_ids=[two], denied_assets=frozenset(), allowed=None)
     assert {c.document_id for c, _ in await store.query_dense(unit(0), only, 10)} == {two}
     assert {c.document_id for c, _ in await store.query_sparse("charge", only, 10)} == {two}
 
@@ -191,9 +197,13 @@ async def test_the_index_survives_a_fresh_engine(tenants):
 
 async def test_every_operation_requires_a_tenant(store):
     with pytest.raises(TenantContextMissingError):
-        await store.query_dense(unit(0), RetrievalFilter(tenant_id=" ", denied_assets=frozenset()))
+        await store.query_dense(
+            unit(0), RetrievalFilter(tenant_id=" ", denied_assets=frozenset(), allowed=None)
+        )
     with pytest.raises(TenantContextMissingError):
-        await store.query_sparse("x", RetrievalFilter(tenant_id="", denied_assets=frozenset()))
+        await store.query_sparse(
+            "x", RetrievalFilter(tenant_id="", denied_assets=frozenset(), allowed=None)
+        )
     with pytest.raises(TenantContextMissingError):
         await store.count("")
     with pytest.raises(TenantContextMissingError):
