@@ -368,6 +368,18 @@ async def test_a_late_older_dispatch_never_lowers_the_fence(guard, in_memory_ind
 
 
 @real_redis
+async def test_a_dispatch_for_a_deleted_document_queues_nothing(guard, in_memory_index_fence):
+    app, recorder = build(guard)
+    body = dispatch_body()
+    await in_memory_index_fence.retire_asset(
+        tenant_id=TENANT_A, asset_id=json.loads(body)["asset_id"]
+    )
+    response = await post(app, body, signed_headers(body))
+    assert response.status_code == 409 and "ASSET_DELETED" in response.text
+    assert recorder.tasks == []
+
+
+@real_redis
 async def test_dispatch_is_refused_when_the_fence_cannot_be_raised(guard):
     from app.core.rag.errors import VectorStoreError
     from app.services.rag.index_fence import set_index_fence
