@@ -1,0 +1,62 @@
+name: Allow-list measurement
+
+# M4 phase 0 (build-backend docs/m4-retrieval-eligibility-design.md): latency
+# and recall of retrieval filtered by an allow-list. Run by hand, or when the
+# measurement itself changes; it is not a gate on other work.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/measure_allow_list.py
+      - .github/workflows/allow-list-measurement.yml
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.0-pg17@sha256:40b404964359299eefdd5f8518facf1886c562848cf4de13b6eaf91cb70c2b87
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: build_ai
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost/build_ai
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Fetch and verify the embedding model
+        run: |
+          echo "EMBEDDING_MODEL_DIR=$RUNNER_TEMP/embedding-model" >> "$GITHUB_ENV"
+          python scripts/fetch_embedding_model.py --dest "$RUNNER_TEMP/embedding-model"
+      - name: Enable the vector extension and migrate
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d build_ai -v ON_ERROR_STOP=1 \
+            -c "CREATE EXTENSION IF NOT EXISTS vector"
+          alembic upgrade head
+      - name: Measure
+        run: python scripts/measure_allow_list.py --out allow-list-report.json
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: allow-list-report
+          path: allow-list-report.json
+          if-no-files-found: ignore
