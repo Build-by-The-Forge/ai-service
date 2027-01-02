@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from app.api.v1.ai.router import ai_router
 from app.api.v1.ingest import router as ingest_router
 from app.api.v1.router import api_router
+from app.api.v1.asset_deletions import router as asset_deletions_router
 from app.api.v1.scopes import router as scopes_router
 from app.core.config import STRICT_ENVIRONMENTS, settings
 from app.core.errors import (
@@ -89,6 +90,7 @@ def create_app(replay_guard: ReplayGuard | None = None) -> FastAPI:
     app.include_router(api_router, prefix="/api/v1")
     app.include_router(ingest_router, prefix="/v1/ingest")
     app.include_router(scopes_router, prefix="/v1/ingest")
+    app.include_router(asset_deletions_router, prefix="/v1/ingest")
     app.include_router(ai_router, prefix="/v1/ai")
 
     return app

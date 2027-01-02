@@ -5,17 +5,28 @@ task is queued, so a late or superseded attempt is refused at the database
 whether or not the current attempt has written yet. The durable fence is
 PgChunkIndex (ingestion_fences); the in-memory one is for unit tests and
 follows the same rule: the fence only ever rises.
+
+A deleted document's fence is raised to RETIRED, which no attempt reaches,
+so nothing can write its index again however late it arrives.
 """
 
 from __future__ import annotations
 
 from typing import Protocol
 
+# The largest (run, attempt) the fence's columns hold.
+RETIRED = (2**31 - 1, 2**31 - 1)
+
 
 class IndexFencePort(Protocol):
     async def raise_fence(
         self, *, tenant_id: str, asset_id: str, run_number: int, attempt: int
     ) -> tuple[int, int]: ...
+
+    async def retire_asset(self, *, tenant_id: str, asset_id: str) -> int:
+        """Delete the asset's chunks and close its fence for good, together.
+        Returns how many chunks were removed; repeating it is harmless."""
+        ...
 
 
 class InMemoryIndexFence:
@@ -34,6 +45,13 @@ class InMemoryIndexFence:
         key = (tenant_id, asset_id)
         self.fences[key] = max(self.fences.get(key, (run_number, attempt)), (run_number, attempt))
         return self.fences[key]
+
+    async def retire_asset(self, *, tenant_id: str, asset_id: str) -> int:
+        """Holds no chunks, so there are none to remove."""
+        await self.raise_fence(
+            tenant_id=tenant_id, asset_id=asset_id, run_number=RETIRED[0], attempt=RETIRED[1]
+        )
+        return 0
 
 
 _default_fence: IndexFencePort | None = None

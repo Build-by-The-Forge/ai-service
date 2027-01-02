@@ -154,6 +154,21 @@ class ScopeAssignmentRequest(BaseModel):
     version: int = Field(..., ge=1, le=MAX_SCOPE_VERSION)
 
 
+class AssetDeletionRequest(BaseModel):
+    """The backend deleted this document (M3-D). The tenant is the verified
+    context's; unknown fields are rejected."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    asset_id: str = Field(..., pattern=ASSET_ID_PATTERN)
+
+
+class AssetDeletionResponse(BaseModel):
+    asset_id: str
+    # 0 when there was nothing left to remove.
+    removed_chunks: int
+
+
 class ScopeAssignmentResponse(BaseModel):
     """The scope now stored for the document. A version equal to or higher
     than the one sent acknowledges it: a replayed or older assignment

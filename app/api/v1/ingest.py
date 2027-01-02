@@ -19,7 +19,7 @@ from app.schemas.ingest import (
     IngestDispatchResponse,
     IngestTaskStatusResponse,
 )
-from app.services.rag.index_fence import IndexFencePort, get_index_fence
+from app.services.rag.index_fence import RETIRED, IndexFencePort, get_index_fence
 from app.services.rag.scopes import (
     AssetHeldByAnotherTenantError,
     InMemoryScopes,
@@ -182,7 +182,7 @@ async def dispatch_ingest_task(
     # asset's fence. In particular, a conflicting reuse of a key must not
     # fence the legitimate request's index writes.
     try:
-        await index_fence.raise_fence(
+        in_force = await index_fence.raise_fence(
             tenant_id=tenant_id,
             asset_id=payload.asset_id,
             run_number=payload.run_number,
@@ -215,6 +215,16 @@ async def dispatch_ingest_task(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="service temporarily unavailable",
         ) from exc
+
+    if in_force == RETIRED:
+        # Deleted: nothing of it is fetched, read or embedded again.
+        try:
+            await idempotency_store.release(tenant_id, payload.idempotency_key, candidate_task_id)
+        except IdempotencyUnavailableError:
+            logger.warning("Dispatch claim not released after refusal: task=%s", candidate_task_id)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="ASSET_DELETED: the document was deleted"
+        )
 
     # The record ties the task to the verified tenant and backend attempt;
     # status reconciliation (M3-09) answers only from it. If the record or
