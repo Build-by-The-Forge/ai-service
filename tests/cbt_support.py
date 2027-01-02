@@ -103,7 +103,7 @@ class Retriever:
         self.passages = passages if passages else (PASSAGE_ONE,)
         self.calls: list[tuple[str, frozenset[str]]] = []
 
-    async def evidence(self, query: str, denied_assets: frozenset[str]) -> Evidence:
+    async def evidence(self, query: str, denied_assets: frozenset[str], allowed=None) -> Evidence:
         self.calls.append((query, denied_assets))
         # Each passage's own version, as the recorder reports it.
         sources = tuple(sorted({passage.source for passage in self.passages}))
@@ -111,7 +111,7 @@ class Retriever:
 
 
 class NoMaterial(Retriever):
-    async def evidence(self, query: str, denied_assets: frozenset[str]) -> Evidence:
+    async def evidence(self, query: str, denied_assets: frozenset[str], allowed=None) -> Evidence:
         self.calls.append((query, denied_assets))
         return Evidence(query=query, passages=(), sources_used=())
 

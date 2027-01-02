@@ -33,7 +33,7 @@ class EvidenceRetriever:
         self.passages = passages
         self.queries: list[str] = []
 
-    async def evidence(self, query: str, denied_assets: frozenset[str]) -> Evidence:
+    async def evidence(self, query: str, denied_assets: frozenset[str], allowed=None) -> Evidence:
         self.queries.append(query)
         return Evidence(
             query=query, passages=self.passages, sources_used=sources_for(*self.passages)

@@ -192,7 +192,7 @@ async def rank_all(dataset: Dataset, index: Any, embedder: Any, tenant_id: str) 
     from app.services.rag.retrieval import HybridRetrievalEngine
 
     # Nothing is denied: the evaluation measures ranking, not revocation.
-    scope = RetrievalFilter(tenant_id=tenant_id, denied_assets=frozenset())
+    scope = RetrievalFilter(tenant_id=tenant_id, denied_assets=frozenset(), allowed=None)
     engine = HybridRetrievalEngine(embedder=embedder, vector_store=index, lexical_index=index)
     policy = RetrievalPolicy(top_k=MRR_DEPTH)
     rankings: dict[str, dict[str, list[Any]]] = {s: {} for s in STRATEGIES}

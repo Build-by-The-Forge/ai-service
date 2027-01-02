@@ -30,7 +30,7 @@ from app.utils.time import now_iso
 
 
 class DummyRetriever:
-    async def retrieve(self, query: str, denied_assets: frozenset[str]):
+    async def retrieve(self, query: str, denied_assets: frozenset[str], allowed=None):
         return Retrieved(items=[{"text": f"doc for {query}"}], sources_used=())
 
 

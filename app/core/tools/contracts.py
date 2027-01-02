@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from app.core.rag.contracts import AllowList
+
 
 class ToolSideEffect(str, Enum):
     READ_ONLY = "READ_ONLY"
@@ -31,6 +33,8 @@ class ToolContext:
     # The backend's denied documents for this run (M3-D). None when the run
     # didn't come from a signed backend call: content.search then refuses.
     denied_assets: frozenset[str] | None = None
+    # The backend's allow-list (M4), as RetrievalFilter.allowed.
+    allowed: AllowList = None
     _is_cancelled: bool = False
 
     def is_cancelled(self) -> bool:

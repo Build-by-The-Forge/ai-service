@@ -79,6 +79,11 @@ class DocumentChunk:
         )
 
 
+# One processed version of a document: (asset_id, run_number, attempt).
+Version = tuple[str, int, int]
+AllowList = frozenset[Version] | None
+
+
 @dataclass(frozen=True)
 class RetrievalFilter:
     """
@@ -95,6 +100,13 @@ class RetrievalFilter:
     # acknowledged (M3-D immediate denial). Excluded before ranking whatever
     # their stored scope. Required: there is no default meaning "none".
     denied_assets: frozenset[str] = field(kw_only=True)
+    # The backend's allow-list (M4): only these exact versions may be
+    # returned, and an empty one returns nothing. None only while a request
+    # without the field is still accepted; required, so no caller forgets it.
+    allowed: AllowList = field(kw_only=True)
+
+    def permits(self, asset_id: str, run_number: int, attempt: int) -> bool:
+        return self.allowed is None or (asset_id, run_number, attempt) in self.allowed
 
 
 @dataclass(frozen=True)

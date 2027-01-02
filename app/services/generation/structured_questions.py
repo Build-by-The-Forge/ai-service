@@ -11,6 +11,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from app.core.rag.contracts import AllowList
 from app.core.prompt_builder import PromptBuilder
 from app.schemas.ai import GeneratedQuestion
 from app.services.ai.gateway_llm import ModelCaller, StructuredOutputError
@@ -53,11 +54,12 @@ class StructuredQuestionGenerator:
         difficulty: str,
         question_type: str,
         course: str | None = None,
+        allowed: AllowList = None,
     ) -> GeneratedQuestions:
         # The course, when given, is part of both the retrieval query and the
         # prompt, so it disambiguates a topic shared by several courses.
         query = f"{course} {topic}" if course else topic
-        evidence = await self.retriever.evidence(query, denied_assets)
+        evidence = await self.retriever.evidence(query, denied_assets, allowed=allowed)
         if not evidence.passages:
             return GeneratedQuestions(
                 questions=[], discarded=0, grounded=False, sources_used=evidence.sources_used

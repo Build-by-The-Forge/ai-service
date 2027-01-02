@@ -3,6 +3,7 @@ import uuid
 from dataclasses import dataclass, field
 from enum import Enum
 
+from app.core.rag.contracts import AllowList
 from app.core.models.contracts import ModelPolicy, ModelUsage
 from app.core.tools.contracts import ToolExecutionPolicy
 
@@ -37,6 +38,8 @@ class AgentContext:
     deadline: float | None = None
     # The backend's denied documents for this run (M3-D); see ToolContext.
     denied_assets: frozenset[str] | None = None
+    # The backend's allow-list (M4), as RetrievalFilter.allowed.
+    allowed: AllowList = None
     _is_cancelled: bool = False
     _cancellation_reason: str | None = None
 

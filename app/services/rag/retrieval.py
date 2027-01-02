@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from app.core.rag.contracts import (
+    AllowList,
     ChunkProvenance,
     DocumentChunk,
     RetrievalFilter,
@@ -15,7 +16,7 @@ from app.core.rag.errors import TenantContextMissingError
 from app.services.rag.chunker import Chunker
 from app.services.rag.embedder import EmbeddingPort
 from app.services.rag.lexical import LexicalIndexPort
-from app.services.rag.recorder import RetrievalRecorder, SourceUsed
+from app.services.rag.recorder import RetrievalRecorder, SourceUsed, require_allowed
 from app.services.rag.vector_store import VectorStorePort
 
 if TYPE_CHECKING:
@@ -235,12 +236,16 @@ class RetrievalService:
     def __init__(self, engine: HybridRetrievalEngine | None = None):
         self.engine = engine or get_retrieval_engine()
 
-    async def retrieve(self, query: str, denied_assets: frozenset[str]) -> Retrieved:
+    async def retrieve(
+        self, query: str, denied_assets: frozenset[str], allowed: AllowList = None
+    ) -> Retrieved:
         from app.core import tenant
 
         # Scoped to the verified tenant only; no scope means no retrieval.
         tenant_id = tenant.get_tenant_id()
-        filter_obj = RetrievalFilter(tenant_id=tenant_id, denied_assets=denied_assets)
+        filter_obj = RetrievalFilter(
+            tenant_id=tenant_id, denied_assets=denied_assets, allowed=allowed
+        )
         recorder = RetrievalRecorder()
         ctx = await self.engine.retrieve(query, filter=filter_obj, recorder=recorder)
         # Every item carries the passage in full as `text` (the contract field
@@ -250,11 +255,17 @@ class RetrievalService:
             {**c, "text": recorder.passage(retrieved.chunk.chunk_id).content}
             for retrieved, c in zip(ctx.chunks, ctx.to_citation_summary())
         ]
-        return Retrieved(items=items, sources_used=recorder.sources_used())
+        sources = recorder.sources_used()
+        require_allowed(sources, filter_obj)
+        return Retrieved(items=items, sources_used=sources)
 
-    async def evidence(self, query: str, denied_assets: frozenset[str]) -> "Evidence":
+    async def evidence(
+        self, query: str, denied_assets: frozenset[str], allowed: AllowList = None
+    ) -> "Evidence":
         """The verified tenant's numbered passages for grounded answers."""
         from app.core import tenant
         from app.services.rag.evidence import gather
 
-        return await gather(query, tenant.get_tenant_id(), denied_assets, engine=self.engine)
+        return await gather(
+            query, tenant.get_tenant_id(), denied_assets, allowed=allowed, engine=self.engine
+        )

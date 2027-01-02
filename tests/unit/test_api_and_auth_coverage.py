@@ -16,14 +16,21 @@ from app.services.rag.retrieval import Retrieved
 
 class DummyOrchestrator:
     async def chat(
-        self, user_id: str, question: str, denied_assets: frozenset[str], invocation=None
+        self,
+        user_id: str,
+        question: str,
+        denied_assets: frozenset[str],
+        allowed=None,
+        invocation=None,
     ):
         return {
             "answer": "ok",
             "sources_used": [{"asset_id": "a1", "run_number": 1, "attempt": 1}],
         }
 
-    async def explain(self, subject: str, denied_assets: frozenset[str], invocation=None):
+    async def explain(
+        self, subject: str, denied_assets: frozenset[str], allowed=None, invocation=None
+    ):
         return {"explanation": f"explained {subject}", "sources_used": []}
 
     async def generate_questions(
@@ -40,7 +47,7 @@ USER_CALL = types.SimpleNamespace(
 
 
 class DummyRetriever:
-    async def retrieve(self, query: str, denied_assets: frozenset[str]):
+    async def retrieve(self, query: str, denied_assets: frozenset[str], allowed=None):
         return Retrieved(
             items=[{"text": f"document for {query}"}], sources_used=(SourceUsed("a1", 1, 1),)
         )
@@ -91,6 +98,7 @@ async def test_chat_route_returns_api_response():
         body=ai_schemas.ChatRequest(
             message="What is AI?",
             denied_assets=[],
+            allowed=[],
             response_nonce="Zt3m0VbqO9aX1yR4kLw2pQ8sHn6uJc5d",
         ),
         call=USER_CALL,
@@ -106,7 +114,10 @@ async def test_chat_route_returns_api_response():
 async def test_retrieve_route_returns_api_response():
     response = await retrieve_route.retrieve(
         body=ai_schemas.RetrieveRequest(
-            query="query", denied_assets=[], response_nonce="Zt3m0VbqO9aX1yR4kLw2pQ8sHn6uJc5d"
+            query="query",
+            denied_assets=[],
+            allowed=[],
+            response_nonce="Zt3m0VbqO9aX1yR4kLw2pQ8sHn6uJc5d",
         ),
         call=USER_CALL,
         retriever=DummyRetriever(),
@@ -121,7 +132,10 @@ async def test_retrieve_route_returns_api_response():
 async def test_explain_route_returns_api_response():
     response = await explain_route.explain(
         body=ai_schemas.ExplainRequest(
-            subject="algebra", denied_assets=[], response_nonce="Zt3m0VbqO9aX1yR4kLw2pQ8sHn6uJc5d"
+            subject="algebra",
+            denied_assets=[],
+            allowed=[],
+            response_nonce="Zt3m0VbqO9aX1yR4kLw2pQ8sHn6uJc5d",
         ),
         call=USER_CALL,
         orchestrator=DummyOrchestrator(),
@@ -139,6 +153,7 @@ async def test_generate_questions_route_returns_api_response():
             topic="geometry",
             count=2,
             denied_assets=[],
+            allowed=[],
             response_nonce="Zt3m0VbqO9aX1yR4kLw2pQ8sHn6uJc5d",
         ),
         call=USER_CALL,

@@ -45,12 +45,24 @@ ROOT = {
     "children": [{"id": "t1", "title": "T", "level": 1}],
 }
 
+# Each tenant's own passage, which index_osmosis_notes indexes: listing both
+# leaves the tenant filter to decide.
+EVERYTHING = [
+    {"asset_id": f"notes-{tenant_id}", "run_number": 1, "attempt": 1}
+    for tenant_id in (TENANT_A, TENANT_B)
+]
+
 # path, permission, a valid body
 ROUTES = [
     (
         "/v1/ai/chat",
         "ai.use",
-        {"response_nonce": NONCE, "denied_assets": [], "message": "What is osmosis?"},
+        {
+            "response_nonce": NONCE,
+            "denied_assets": [],
+            "allowed": EVERYTHING,
+            "message": "What is osmosis?",
+        },
     ),
     (
         "/v1/ai/tutor/turn",
@@ -58,6 +70,7 @@ ROUTES = [
         {
             "response_nonce": NONCE,
             "denied_assets": [],
+            "allowed": EVERYTHING,
             "message": "And in plants?",
             "earlier_questions": ["What is osmosis?"],
         },
@@ -65,17 +78,23 @@ ROUTES = [
     (
         "/v1/ai/explain",
         "ai.use",
-        {"response_nonce": NONCE, "denied_assets": [], "subject": "osmosis"},
+        {"response_nonce": NONCE, "denied_assets": [], "allowed": EVERYTHING, "subject": "osmosis"},
     ),
     (
         "/v1/ai/generate-questions",
         "ai.questions.generate",
-        {"response_nonce": NONCE, "denied_assets": [], "topic": "cells", "count": 3},
+        {
+            "response_nonce": NONCE,
+            "denied_assets": [],
+            "allowed": EVERYTHING,
+            "topic": "cells",
+            "count": 3,
+        },
     ),
     (
         "/v1/ai/retrieve",
         "ai.use",
-        {"response_nonce": NONCE, "denied_assets": [], "query": "osmosis"},
+        {"response_nonce": NONCE, "denied_assets": [], "allowed": EVERYTHING, "query": "osmosis"},
     ),
     ("/v1/ai/tree/generate", "ai.use", {"course_title": "Biology", "topics": ["Cells"]}),
     ("/v1/ai/read/start", "ai.use", {"root": ROOT}),
@@ -153,7 +172,14 @@ async def index_osmosis_notes(engine) -> None:
 
 async def test_chat_uses_the_context_tenant_and_user(app, memory, in_memory_retrieval):
     await index_osmosis_notes(in_memory_retrieval)
-    raw = encode({"response_nonce": NONCE, "denied_assets": [], "message": "What is osmosis?"})
+    raw = encode(
+        {
+            "response_nonce": NONCE,
+            "denied_assets": [],
+            "allowed": EVERYTHING,
+            "message": "What is osmosis?",
+        }
+    )
     response = await post(app, "/v1/ai/chat", raw, signed("/v1/ai/chat", raw, "ai.use"))
 
     data = response.json()["data"]
@@ -169,7 +195,9 @@ async def test_chat_uses_the_context_tenant_and_user(app, memory, in_memory_retr
 
 async def test_retrieval_follows_the_context_tenant(app, in_memory_retrieval):
     await index_osmosis_notes(in_memory_retrieval)
-    raw = encode({"response_nonce": NONCE, "denied_assets": [], "query": "osmosis"})
+    raw = encode(
+        {"response_nonce": NONCE, "denied_assets": [], "allowed": EVERYTHING, "query": "osmosis"}
+    )
     for tenant_id in (TENANT_A, TENANT_B):
         headers = signed("/v1/ai/retrieve", raw, "ai.use", tenant_id=tenant_id)
         response = await post(app, "/v1/ai/retrieve", raw, headers)
@@ -255,9 +283,23 @@ async def test_the_old_unsigned_paths_are_gone(app, path):
 
 
 async def test_a_body_changed_after_signing_is_401(app):
-    raw = encode({"response_nonce": NONCE, "denied_assets": [], "message": "What is osmosis?"})
+    raw = encode(
+        {
+            "response_nonce": NONCE,
+            "denied_assets": [],
+            "allowed": EVERYTHING,
+            "message": "What is osmosis?",
+        }
+    )
     headers = signed("/v1/ai/chat", raw, "ai.use")
-    tampered = encode({"response_nonce": NONCE, "denied_assets": [], "message": "What is osmosiz?"})
+    tampered = encode(
+        {
+            "response_nonce": NONCE,
+            "denied_assets": [],
+            "allowed": EVERYTHING,
+            "message": "What is osmosiz?",
+        }
+    )
     assert (await post(app, "/v1/ai/chat", tampered, headers)).status_code == 401
 
 
@@ -270,33 +312,59 @@ async def test_a_body_changed_after_signing_is_401(app):
         (
             "/v1/ai/chat",
             "ai.use",
-            {"response_nonce": NONCE, "denied_assets": [], "message": "x" * 4001},
+            {
+                "response_nonce": NONCE,
+                "denied_assets": [],
+                "allowed": EVERYTHING,
+                "message": "x" * 4001,
+            },
         ),
-        ("/v1/ai/chat", "ai.use", {"response_nonce": NONCE, "denied_assets": [], "message": ""}),
+        (
+            "/v1/ai/chat",
+            "ai.use",
+            {"response_nonce": NONCE, "denied_assets": [], "allowed": EVERYTHING, "message": ""},
+        ),
         (
             "/v1/ai/explain",
             "ai.use",
-            {"response_nonce": NONCE, "denied_assets": [], "subject": "x" * 4001},
+            {
+                "response_nonce": NONCE,
+                "denied_assets": [],
+                "allowed": EVERYTHING,
+                "subject": "x" * 4001,
+            },
         ),
         (
             "/v1/ai/generate-questions",
             "ai.questions.generate",
-            {"response_nonce": NONCE, "denied_assets": [], "topic": "t", "count": 51},
+            {
+                "response_nonce": NONCE,
+                "denied_assets": [],
+                "allowed": EVERYTHING,
+                "topic": "t",
+                "count": 51,
+            },
         ),
         (
             "/v1/ai/generate-questions",
             "ai.questions.generate",
-            {"response_nonce": NONCE, "denied_assets": [], "topic": "t", "count": 0},
+            {
+                "response_nonce": NONCE,
+                "denied_assets": [],
+                "allowed": EVERYTHING,
+                "topic": "t",
+                "count": 0,
+            },
         ),
         (
             "/v1/ai/retrieve",
             "ai.use",
-            {"response_nonce": NONCE, "denied_assets": [], "query": "x" * 4001},
-        ),
-        (
-            "/v1/ai/tutor/turn",
-            "ai.use",
-            {"response_nonce": NONCE, "denied_assets": [], "message": "x" * 4001},
+            {
+                "response_nonce": NONCE,
+                "denied_assets": [],
+                "allowed": EVERYTHING,
+                "query": "x" * 4001,
+            },
         ),
         (
             "/v1/ai/tutor/turn",
@@ -304,6 +372,17 @@ async def test_a_body_changed_after_signing_is_401(app):
             {
                 "response_nonce": NONCE,
                 "denied_assets": [],
+                "allowed": EVERYTHING,
+                "message": "x" * 4001,
+            },
+        ),
+        (
+            "/v1/ai/tutor/turn",
+            "ai.use",
+            {
+                "response_nonce": NONCE,
+                "denied_assets": [],
+                "allowed": EVERYTHING,
                 "message": "q",
                 "earlier_questions": ["a", "b", "c", "d"],
             },
@@ -314,6 +393,7 @@ async def test_a_body_changed_after_signing_is_401(app):
             {
                 "response_nonce": NONCE,
                 "denied_assets": [],
+                "allowed": EVERYTHING,
                 "message": "q",
                 "earlier_questions": ["x" * 4001],
             },
@@ -324,6 +404,7 @@ async def test_a_body_changed_after_signing_is_401(app):
             {
                 "response_nonce": NONCE,
                 "denied_assets": [],
+                "allowed": EVERYTHING,
                 "message": "q",
                 "earlier_questions": [""],
             },
@@ -331,7 +412,13 @@ async def test_a_body_changed_after_signing_is_401(app):
         (
             "/v1/ai/tutor/turn",
             "ai.use",
-            {"response_nonce": NONCE, "denied_assets": [], "message": "q", "conversation_id": "c1"},
+            {
+                "response_nonce": NONCE,
+                "denied_assets": [],
+                "allowed": EVERYTHING,
+                "message": "q",
+                "conversation_id": "c1",
+            },
         ),
         (
             "/v1/ai/tutor/turn",
@@ -339,6 +426,7 @@ async def test_a_body_changed_after_signing_is_401(app):
             {
                 "response_nonce": NONCE,
                 "denied_assets": [],
+                "allowed": EVERYTHING,
                 "message": "q",
                 "history": [{"role": "assistant", "content": "a"}],
             },
@@ -351,7 +439,15 @@ async def test_inputs_beyond_the_limits_are_422(app, path, permission, body):
 
 
 async def test_the_limits_themselves_are_accepted(app):
-    raw = encode({"response_nonce": NONCE, "denied_assets": [], "topic": "t", "count": 50})
+    raw = encode(
+        {
+            "response_nonce": NONCE,
+            "denied_assets": [],
+            "allowed": EVERYTHING,
+            "topic": "t",
+            "count": 50,
+        }
+    )
     path = "/v1/ai/generate-questions"
     response = await post(app, path, raw, signed(path, raw, "ai.questions.generate"))
     assert response.status_code == 200
@@ -362,6 +458,7 @@ async def test_a_tutor_turn_accepts_three_earlier_questions_and_reads_no_memory(
         {
             "response_nonce": NONCE,
             "denied_assets": [],
+            "allowed": EVERYTHING,
             "message": "x" * 4000,
             "earlier_questions": ["a", "b", "x" * 4000],
         }
@@ -383,6 +480,7 @@ async def test_generated_questions_are_structured(app, in_memory_retrieval):
         {
             "response_nonce": NONCE,
             "denied_assets": [],
+            "allowed": EVERYTHING,
             "topic": "cells",
             "count": 3,
             "difficulty": "hard",
@@ -404,7 +502,15 @@ async def test_generated_questions_are_structured(app, in_memory_retrieval):
 
 @pytest.mark.parametrize("change", [{"difficulty": "extreme"}, {"question_type": "essay"}])
 async def test_unknown_difficulty_or_type_is_422(app, change):
-    raw = encode({"response_nonce": NONCE, "denied_assets": [], "topic": "cells", **change})
+    raw = encode(
+        {
+            "response_nonce": NONCE,
+            "denied_assets": [],
+            "allowed": EVERYTHING,
+            "topic": "cells",
+            **change,
+        }
+    )
     path = "/v1/ai/generate-questions"
     response = await post(app, path, raw, signed(path, raw, "ai.questions.generate"))
     assert response.status_code == 422
@@ -418,7 +524,9 @@ async def test_the_verified_correlation_id_is_echoed_and_logged(app, caplog):
 
     from app.core.logging import JsonFormatter
 
-    raw = encode({"response_nonce": NONCE, "denied_assets": [], "message": "hello"})
+    raw = encode(
+        {"response_nonce": NONCE, "denied_assets": [], "allowed": EVERYTHING, "message": "hello"}
+    )
     response = await post(app, "/v1/ai/chat", raw, signed("/v1/ai/chat", raw, "ai.use"))
     assert response.headers["x-correlation-id"] == "corr-test"
 
@@ -435,7 +543,9 @@ async def test_the_verified_correlation_id_is_echoed_and_logged(app, caplog):
 
 
 async def test_rejected_requests_carry_no_correlation_header(app):
-    raw = encode({"response_nonce": NONCE, "denied_assets": [], "message": "hello"})
+    raw = encode(
+        {"response_nonce": NONCE, "denied_assets": [], "allowed": EVERYTHING, "message": "hello"}
+    )
     response = await post(app, "/v1/ai/chat", raw, {"Content-Type": "application/json"})
     assert response.status_code == 401
     assert "x-correlation-id" not in response.headers
@@ -454,13 +564,28 @@ async def test_a_retrieving_call_without_denied_assets_is_422(app, path, permiss
     assert response.status_code == 422, response.text
 
 
+@pytest.mark.parametrize("path,permission,body", RETRIEVING, ids=[r[0] for r in RETRIEVING])
+async def test_a_retrieving_call_without_an_allow_list_is_422(app, path, permission, body):
+    # Absence never means everything.
+    raw = encode({k: v for k, v in body.items() if k != "allowed"})
+    response = await post(app, path, raw, signed(path, raw, permission))
+    assert response.status_code == 422, response.text
+
+
 @pytest.mark.parametrize(
     "denied",
     [None, "asset-1", [None], ["a/b"], ["a\u0000b"], ["x" * 65], [f"a{i}" for i in range(1001)]],
     ids=["null", "not-a-list", "null-item", "slash", "nul", "too-long", "past-the-limit"],
 )
 async def test_a_malformed_or_oversized_denial_list_is_422(app, denied):
-    raw = encode({"response_nonce": NONCE, "denied_assets": denied, "query": "osmosis"})
+    raw = encode(
+        {
+            "response_nonce": NONCE,
+            "denied_assets": denied,
+            "allowed": EVERYTHING,
+            "query": "osmosis",
+        }
+    )
     response = await post(app, "/v1/ai/retrieve", raw, signed("/v1/ai/retrieve", raw, "ai.use"))
     assert response.status_code == 422, response.text
 
@@ -470,6 +595,7 @@ async def test_a_denial_list_at_the_limit_is_accepted(app):
         {
             "response_nonce": NONCE,
             "denied_assets": [f"a{i}" for i in range(1000)],
+            "allowed": [],
             "query": "osmosis",
         }
     )
@@ -489,12 +615,95 @@ async def test_a_denied_document_is_excluded_on_every_path(app, in_memory_retrie
         "/v1/ai/retrieve": ({"query": "osmosis"}, "ai.use"),
     }
     for path, (body, permission) in calls.items():
-        raw = encode({"response_nonce": NONCE, "denied_assets": denied, **body})
+        raw = encode(
+            {"response_nonce": NONCE, "denied_assets": denied, "allowed": EVERYTHING, **body}
+        )
         response = await post(app, path, raw, signed(path, raw, permission))
         assert response.status_code == 200, (path, response.text)
         data = response.json()["data"]
         assert f"notes-{TENANT_A}" not in json.dumps(data), path
         assert "osmosis moves water" not in json.dumps(data), path
+
+
+# --- M4: the allow-list on every retrieving call -----------------------------------------
+
+LISTED = {"asset_id": f"notes-{TENANT_A}", "run_number": 1, "attempt": 1}
+PATHS = {
+    "/v1/ai/chat": ({"message": "What is osmosis?"}, "ai.use"),
+    "/v1/ai/tutor/turn": ({"message": "What is osmosis?"}, "ai.use"),
+    "/v1/ai/explain": ({"subject": "osmosis"}, "ai.use"),
+    "/v1/ai/generate-questions": ({"topic": "osmosis", "count": 2}, "ai.questions.generate"),
+    "/v1/ai/retrieve": ({"query": "osmosis"}, "ai.use"),
+}
+
+
+@pytest.mark.parametrize("path", list(PATHS))
+@pytest.mark.parametrize(
+    "allowed,used",
+    [
+        ([LISTED], [LISTED]),
+        ([], []),
+        ([{**LISTED, "run_number": 2}], []),
+        ([{**LISTED, "attempt": 2}], []),
+        ([{**LISTED, "asset_id": f"notes-{TENANT_B}"}], []),
+    ],
+    ids=["listed", "empty", "other-run", "other-attempt", "another-tenants"],
+)
+async def test_only_an_allowed_version_is_used_on_every_path(
+    app, in_memory_retrieval, path, allowed, used
+):
+    await index_osmosis_notes(in_memory_retrieval)
+    body, permission = PATHS[path]
+    raw = encode({"response_nonce": NONCE, "denied_assets": [], "allowed": allowed, **body})
+    response = await post(app, path, raw, signed(path, raw, permission))
+    assert response.status_code == 200, response.text
+    assert response.json()["sources_used"] == used
+    if not used:
+        assert "osmosis moves water" not in json.dumps(response.json()["data"])
+
+
+@pytest.mark.parametrize(
+    "allowed",
+    [
+        "notes",
+        ["notes"],
+        [{"asset_id": "a", "run_number": 1}],
+        [{**LISTED, "run_number": 0}],
+        [{**LISTED, "attempt": 2**31}],
+        [{**LISTED, "asset_id": "a/b"}],
+        [{**LISTED, "tenant_id": TENANT_B}],
+        [LISTED] * 5001,
+    ],
+    ids=[
+        "not-a-list",
+        "not-an-object",
+        "no-attempt",
+        "run-zero",
+        "attempt-too-large",
+        "slash",
+        "names-a-tenant",
+        "past-the-limit",
+    ],
+)
+async def test_a_malformed_or_oversized_allow_list_is_422(app, allowed):
+    raw = encode(
+        {"response_nonce": NONCE, "denied_assets": [], "allowed": allowed, "query": "osmosis"}
+    )
+    response = await post(app, "/v1/ai/retrieve", raw, signed("/v1/ai/retrieve", raw, "ai.use"))
+    assert response.status_code == 422, response.text
+
+
+async def test_an_allow_list_at_the_limit_is_accepted(app):
+    raw = encode(
+        {
+            "response_nonce": NONCE,
+            "denied_assets": [],
+            "allowed": [{**LISTED, "asset_id": f"a{i}"} for i in range(5000)],
+            "query": "osmosis",
+        }
+    )
+    response = await post(app, "/v1/ai/retrieve", raw, signed("/v1/ai/retrieve", raw, "ai.use"))
+    assert response.status_code == 200, response.text
 
 
 # --- M3-D: provenance is the system's ----------------------------------------------------
@@ -511,7 +720,7 @@ SOURCED = {
 async def test_every_response_with_content_reports_its_sources(app, in_memory_retrieval, path):
     await index_osmosis_notes(in_memory_retrieval)
     body, permission = SOURCED[path]
-    raw = encode({"response_nonce": NONCE, "denied_assets": [], **body})
+    raw = encode({"response_nonce": NONCE, "denied_assets": [], "allowed": EVERYTHING, **body})
     response = await post(app, path, raw, signed(path, raw, permission))
     assert response.status_code == 200, response.text
     # The caller's own tenant's document only, with its run and attempt.
@@ -523,7 +732,7 @@ async def test_every_response_with_content_reports_its_sources(app, in_memory_re
 @pytest.mark.parametrize("path", list(SOURCED))
 async def test_nothing_retrieved_reports_no_sources(app, path):
     body, permission = SOURCED[path]
-    raw = encode({"response_nonce": NONCE, "denied_assets": [], **body})
+    raw = encode({"response_nonce": NONCE, "denied_assets": [], "allowed": EVERYTHING, **body})
     response = await post(app, path, raw, signed(path, raw, permission))
     assert response.status_code == 200, response.text
     assert response.json()["sources_used"] == []
@@ -550,7 +759,15 @@ async def test_an_uncited_source_is_reported_and_the_model_cannot_change_the_sou
     app.dependency_overrides[get_ai_orchestrator] = lambda: AIOrchestrator(
         llm=Instructed(), retriever=TenantAwareRetrievalService(), memory=memory
     )
-    raw = encode({"response_nonce": NONCE, "denied_assets": [], "message": "What is osmosis?"})
+    allowed = [{"asset_id": a, "run_number": 1, "attempt": 1} for a in ("cited", "uncited")]
+    raw = encode(
+        {
+            "response_nonce": NONCE,
+            "denied_assets": [],
+            "allowed": allowed,
+            "message": "What is osmosis?",
+        }
+    )
     response = await post(app, "/v1/ai/chat", raw, signed("/v1/ai/chat", raw, "ai.use"))
     assert response.status_code == 200, response.text
     payload = response.json()
@@ -578,7 +795,7 @@ async def test_a_sourced_response_is_signed_for_its_request_and_nonce(
 ):
     await index_osmosis_notes(in_memory_retrieval)
     body, permission = SOURCED[path]
-    raw = encode({"response_nonce": NONCE, "denied_assets": [], **body})
+    raw = encode({"response_nonce": NONCE, "denied_assets": [], "allowed": EVERYTHING, **body})
     headers = signed(path, raw, permission)
     response = await post(app, path, raw, headers)
     assert response.status_code == 200, response.text
