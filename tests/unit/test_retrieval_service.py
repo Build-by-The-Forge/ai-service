@@ -94,6 +94,7 @@ async def test_stores_without_scopes_return_nothing():
     )
     assert (
         await bare.retrieve(
-            "hello", filter=RetrievalFilter(tenant_id=TENANT_A, denied_assets=frozenset())
+            "hello",
+            filter=RetrievalFilter(tenant_id=TENANT_A, denied_assets=frozenset(), allowed=None),
         )
     ).chunks == []

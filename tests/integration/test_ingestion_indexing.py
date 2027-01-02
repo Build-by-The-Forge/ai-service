@@ -69,7 +69,9 @@ async def test_an_ingested_document_is_retrievable_by_its_tenant_only(tmp_path):
         assert dense.document_id == sparse.document_id == ASSET and score > 0.6
         assert "limits" in dense.content and dense.provenance.page_number == 1
 
-        other = RetrievalFilter(tenant_id=str(uuid.uuid4()), denied_assets=frozenset())
+        other = RetrievalFilter(
+            tenant_id=str(uuid.uuid4()), denied_assets=frozenset(), allowed=None
+        )
         assert await index.query_dense(question, other, top_k=3) == []
         assert await index.query_sparse("notes on limits", other, top_k=3) == []
         await index.delete_document(TENANT, ASSET)

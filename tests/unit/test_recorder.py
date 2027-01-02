@@ -70,7 +70,7 @@ async def test_a_passage_cut_for_length_is_still_a_source(in_memory_scopes):
     recorder = RetrievalRecorder()
     context = await engine.retrieve(
         "osmosis water membrane",
-        filter=RetrievalFilter(tenant_id=TENANT, denied_assets=frozenset()),
+        filter=RetrievalFilter(tenant_id=TENANT, denied_assets=frozenset(), allowed=None),
         # The store returns all three; the size limit keeps one for the prompt.
         policy=RetrievalPolicy(top_k=3, max_context_bytes=10),
         recorder=recorder,

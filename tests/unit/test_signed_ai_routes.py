@@ -759,11 +759,12 @@ async def test_an_uncited_source_is_reported_and_the_model_cannot_change_the_sou
     app.dependency_overrides[get_ai_orchestrator] = lambda: AIOrchestrator(
         llm=Instructed(), retriever=TenantAwareRetrievalService(), memory=memory
     )
+    allowed = [{"asset_id": a, "run_number": 1, "attempt": 1} for a in ("cited", "uncited")]
     raw = encode(
         {
             "response_nonce": NONCE,
             "denied_assets": [],
-            "allowed": EVERYTHING,
+            "allowed": allowed,
             "message": "What is osmosis?",
         }
     )
