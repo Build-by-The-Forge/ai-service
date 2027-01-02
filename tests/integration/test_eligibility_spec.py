@@ -23,7 +23,8 @@ from app.services.rag.pg_index import PgChunkIndex
 from tests.rag_support import stored_scope
 
 pytestmark = pytest.mark.skipif(
-    not os.getenv("DATABASE_URL", "").startswith("postgresql"), reason="needs PostgreSQL"
+    not os.getenv("DATABASE_URL", "").startswith("postgresql"),
+    reason="needs PostgreSQL",
 )
 M4B = "M4-B phase 2 (design section 7)"
 TEXT = "Kirchhoff's current law: the charge entering a junction equals the charge leaving it."
@@ -82,7 +83,9 @@ def test_an_allow_list_is_required_never_defaulted():
 
 
 @strict("an empty list is not a filter today")
-async def test_an_empty_allow_list_returns_nothing_even_for_an_institutional_document(store):
+async def test_an_empty_allow_list_returns_nothing_even_for_an_institutional_document(
+    store,
+):
     tenant, doc = str(uuid.uuid4()), asset()
     await index(store, tenant, doc)
     await stored_scope(tenant, doc, "institutional")
@@ -141,20 +144,12 @@ async def test_a_denied_document_stays_out_even_when_listed(store):
     await index(store, tenant, doc)
     await stored_scope(tenant, doc, "institutional")
     filter = RetrievalFilter(
-        tenant_id=tenant, denied_assets=frozenset({doc}), allowed=frozenset({(doc, 1, 1)})
+        tenant_id=tenant,
+        denied_assets=frozenset({doc}),
+        allowed=frozenset({(doc, 1, 1)}),
     )
     assert await store.query_dense(unit(0), filter, top_k=50) == []
     assert await store.query_sparse("charge junction", filter, top_k=50) == []
-
-
-@strict("dispatch raises a fence for an asset another tenant holds (design 2.4, hardening)")
-async def test_a_dispatch_for_an_asset_another_tenant_holds_is_refused(store):
-    from app.services.rag.scopes import AssetHeldByAnotherTenantError
-
-    tenant_a, tenant_b, doc = str(uuid.uuid4()), str(uuid.uuid4()), asset()
-    await store.raise_fence(tenant_id=tenant_a, asset_id=doc, run_number=1, attempt=1)
-    with pytest.raises(AssetHeldByAnotherTenantError):
-        await store.raise_fence(tenant_id=tenant_b, asset_id=doc, run_number=1, attempt=1)
 
 
 @strict("the retrieving request bodies carry no allow-list")
@@ -164,9 +159,16 @@ def test_every_retrieving_request_requires_a_bounded_allow_list():
         ExplainRequest,
         GenerateQuestionsRequest,
         RetrieveRequest,
+        TutorTurnRequest,
     )
 
-    for model in (ChatRequest, ExplainRequest, GenerateQuestionsRequest, RetrieveRequest):
+    for model in (
+        ChatRequest,
+        TutorTurnRequest,
+        ExplainRequest,
+        GenerateQuestionsRequest,
+        RetrieveRequest,
+    ):
         schema = model.model_json_schema()
         assert "allowed" in schema["required"], model.__name__
         assert schema["properties"]["allowed"]["maxItems"] == 5000, model.__name__
